@@ -31,6 +31,7 @@ function constantTimeEqual(a, b) {
   if (aa.length !== bb.length) return false;
 
   let diff = 0;
+
   for (let i = 0; i < aa.length; i++) {
     diff |= aa[i] ^ bb[i];
   }
@@ -65,14 +66,12 @@ async function verifySaweria(request, data, secret) {
 
   if (!received || !secret) return false;
 
-  const version = String(data.version ?? "");
-  const id = String(data.id ?? "");
-  const amount = String(data.amount_raw ?? "");
-  const name = String(data.donator_name ?? "");
-  const email = String(data.donator_email ?? "");
-
-  // Urutan field wajib sama dengan dokumentasi Saweria.
-  const message = version + id + amount + name + email;
+  const message =
+    String(data.version ?? "") +
+    String(data.id ?? "") +
+    String(data.amount_raw ?? "") +
+    String(data.donator_name ?? "") +
+    String(data.donator_email ?? "");
 
   const expected = await hmacSHA256(message, secret);
 
@@ -133,7 +132,9 @@ async function handleSaweria(request, env) {
   const payload = {
     id,
     amount_raw: amount,
-    donator_name: safeString(data.donator_name || "Anonymous", 80),
+    donator_name: safeString(
+      data.donator_name || "Anonymous", 80
+    ),
     message: safeString(data.message || "", 300),
     created_at: safeString(data.created_at || "", 100)
   };
@@ -163,36 +164,63 @@ async function handleSaweria(request, env) {
 
   } catch (error) {
     console.error("Saweria database error:", error);
-    return json({ ok: false, error: "Database unavailable" }, 503);
+    return json({
+      ok: false,
+      error: "Database unavailable"
+    }, 503);
   }
 }
 
 // ==========================================
 // ROBLOX AUTHENTICATION
+// Secret Cloudflare: API_TOKEN
 // ==========================================
 
-
 function authorizeRoblox(request, env) {
-  const token = env.API_TOKEN;
+  const configuredToken = env.API_TOKEN;
 
-  if (typeof token !== "string" || token.length === 0) {
-    console.error("[AUTH] API_TOKEN secret is missing");
+  if (
+    typeof configuredToken !== "string" ||
+    configuredToken.trim().length === 0
+  ) {
+    console.error(
+      "[AUTH] API_TOKEN missing. Check Worker Secrets and environment."
+    );
     return false;
   }
+
+  const token = configuredToken.trim();
 
   const authorization = (
     request.headers.get("Authorization") || ""
   ).trim();
 
-  if (!authorization) {
-    console.warn("[AUTH] Authorization header is missing");
+  const alternativeToken = (
+    request.headers.get("X-API-Token") || ""
+  ).trim();
+
+  let suppliedToken = "";
+
+  if (authorization) {
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+
+    if (!match) {
+      console.warn("[AUTH] Invalid Authorization format");
+      return false;
+    }
+
+    suppliedToken = match[1].trim();
+
+  } else if (alternativeToken) {
+    suppliedToken = alternativeToken;
+
+  } else {
+    console.warn("[AUTH] No authentication header received");
     return false;
   }
 
-  const expected = "Bearer " + token.trim();
-
-  if (!constantTimeEqual(authorization, expected)) {
-    console.warn("[AUTH] Bearer token mismatch");
+  if (!constantTimeEqual(suppliedToken, token)) {
+    console.warn("[AUTH] Token mismatch");
     return false;
   }
 
@@ -206,7 +234,10 @@ function authorizeRoblox(request, env) {
 
 async function handlePull(request, env) {
   if (!authorizeRoblox(request, env)) {
-    return json({ ok: false, error: "Unauthorized" }, 401);
+    return json({
+      ok: false,
+      error: "Unauthorized"
+    }, 401);
   }
 
   let body;
@@ -233,9 +264,6 @@ async function handlePull(request, env) {
   const leaseToken = crypto.randomUUID();
 
   try {
-    // Satu UPDATE atomik untuk mengklaim antrean.
-    // Server Roblox lain tidak dapat mengambil item yang
-    // sudah diklaim oleh server ini.
     const result = await env.DB.prepare(`
       UPDATE donations
       SET
@@ -287,7 +315,10 @@ async function handlePull(request, env) {
 
 async function handleAck(request, env) {
   if (!authorizeRoblox(request, env)) {
-    return json({ ok: false, error: "Unauthorized" }, 401);
+    return json({
+      ok: false,
+      error: "Unauthorized"
+    }, 401);
   }
 
   let body;
@@ -330,7 +361,6 @@ async function handleAck(request, env) {
         );
 
       } else if (item.status === "failed") {
-        // Coba kembali setelah 15 detik.
         statements.push(
           env.DB.prepare(`
             UPDATE donations
@@ -380,18 +410,30 @@ export default {
       });
     }
 
-    if (request.method === "POST" && path === "/webhook/saweria") {
+    if (
+      request.method === "POST" &&
+      path === "/webhook/saweria"
+    ) {
       return handleSaweria(request, env);
     }
 
-    if (request.method === "POST" && path === "/api/pull") {
+    if (
+      request.method === "POST" &&
+      path === "/api/pull"
+    ) {
       return handlePull(request, env);
     }
 
-    if (request.method === "POST" && path === "/api/ack") {
+    if (
+      request.method === "POST" &&
+      path === "/api/ack"
+    ) {
       return handleAck(request, env);
     }
 
-    return json({ ok: false, error: "Not found" }, 404);
+    return json({
+      ok: false,
+      error: "Not found"
+    }, 404);
   }
 };
