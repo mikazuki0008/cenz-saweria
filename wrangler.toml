@@ -6,4 +6,4 @@ compatibility_date = "2026-11-27"
 [[d1_databases]]
 binding = "DB"
 database_name = "cenz-donate"
-database_id = "GANTI_DENGAN_DATABASE_ID"
+database_id = "1f6c1d1f-b649-44fd-8afa-3e990151901d"
