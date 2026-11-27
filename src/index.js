@@ -171,17 +171,32 @@ async function handleSaweria(request, env) {
 // ROBLOX AUTHENTICATION
 // ==========================================
 
+
 function authorizeRoblox(request, env) {
   const token = env.API_TOKEN;
 
-  if (!token) return false;
+  if (typeof token !== "string" || token.length === 0) {
+    console.error("[AUTH] API_TOKEN secret is missing");
+    return false;
+  }
 
-  const authorization = request.headers.get("Authorization") || "";
+  const authorization = (
+    request.headers.get("Authorization") || ""
+  ).trim();
 
-  return constantTimeEqual(
-    authorization,
-    "Bearer " + token
-  );
+  if (!authorization) {
+    console.warn("[AUTH] Authorization header is missing");
+    return false;
+  }
+
+  const expected = "Bearer " + token.trim();
+
+  if (!constantTimeEqual(authorization, expected)) {
+    console.warn("[AUTH] Bearer token mismatch");
+    return false;
+  }
+
+  return true;
 }
 
 // ==========================================
