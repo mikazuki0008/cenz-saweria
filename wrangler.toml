@@ -6,4 +6,4 @@ compatibility_date = "2026-11-27"
 [[d1_databases]]
 binding = "DB"
 database_name = "cenz-donate"
-database_id = "ccb6f3a1-a75b-4e5b-bb05-a5ecc9d47661"
+database_id = "cb6f3a1-a75b-4e5b-bb05-a5ecc9d47661"
